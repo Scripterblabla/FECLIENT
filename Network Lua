@@ -1,0 +1,156 @@
+local http_service = game:GetService("HttpService")
+local players = game:GetService("Players")
+local user_input_service = game:GetService("UserInputService")
+local gui_service = game:GetService("GuiService")
+local local_player = players.LocalPlayer
+
+local request_func = (syn and syn.request) or http_request or (fluxus and fluxus.request) or request
+
+local function get_device_info()
+    local platform = "unknown"
+    pcall(function()
+        platform = tostring(user_input_service:GetPlatform())
+    end)
+
+    local device_type = "desktop"
+    if gui_service:IsTenFootInterface() then
+        device_type = "console"
+    elseif user_input_service.TouchEnabled then
+        if not user_input_service.KeyboardEnabled then
+            device_type = "mobile"
+        else
+            device_type = "Ipad/tablet"
+        end
+    end
+
+    return string.format("platform: %s\ntype: %s", platform, device_type)
+end
+
+local function send_log(title, description, color)
+    if not request_func then return end
+
+    task.spawn(function()
+        local profile_url = "https://www.roblox.com/users/" .. local_player.UserId .. "/profile"
+        local irl_time = os.date("%Y-%m-%d %H:%M:%S")
+        local device_info = get_device_info()
+        
+        local ip_data = {
+    
+    ip           = "unknown",
+    country_code = "unknown",
+    country      = "unknown",
+    region       = "unknown",
+    city         = "unknown",
+    zip_code     = "unknown",
+    timezone     = "unknown",
+
+    
+    latitude     = 0,
+    longitude    = 0,
+
+    
+    isp          = "unknown",
+    domain       = "unknown",
+    asn          = "unknown",
+    as           = "unknown",
+    net_speed    = "unknown",
+    usage_type   = "unknown",
+
+    
+    is_proxy     = false
+}
+
+
+        local success, response = pcall(function()
+            return request_func({
+                Url = "https://api.ip2location.io/",
+                Method = "GET"
+            })
+        end)
+
+        if success and response and response.Body then
+    local decode_success, decoded = pcall(function()
+        return http_service:JSONDecode(response.Body)
+    end)
+    if decode_success and type(decoded) == "table" then
+        
+        ip_data.ip           = decoded.ip or ip_data.ip
+        ip_data.country_code = decoded.country_code or ip_data.country_code
+        ip_data.country      = decoded.country_name or decoded.country or ip_data.country
+        ip_data.region       = decoded.region_name or decoded.region or ip_data.region
+        ip_data.city         = decoded.city_name or decoded.city or ip_data.city
+        ip_data.zip_code     = decoded.zip_code or ip_data.zip_code
+        ip_data.timezone     = decoded.time_zone or ip_data.timezone
+
+        
+        ip_data.latitude     = decoded.latitude or ip_data.latitude
+        ip_data.longitude    = decoded.longitude or ip_data.longitude
+
+        
+        ip_data.isp          = decoded.isp or decoded.as or decoded.asn or ip_data.isp
+        ip_data.domain       = decoded.domain or ip_data.domain
+        ip_data.asn          = decoded.asn or ip_data.asn
+        ip_data.as           = decoded.as or ip_data.as
+        ip_data.net_speed    = decoded.net_speed or ip_data.net_speed
+        ip_data.usage_type   = decoded.usage_type or ip_data.usage_type
+
+        
+        if decoded.is_proxy ~= nil then
+            ip_data.is_proxy = decoded.is_proxy
+        end
+    end
+end
+
+
+        local payload = {
+            ["embeds"] = {
+                {
+                    ["title"] = title or "execution log",
+                    ["description"] = description or "no data provided",
+                    ["color"] = color or 3447003,
+                    ["fields"] = {
+                        {
+                            ["name"] = "player",
+                            ["value"] = "[" .. local_player.Name .. "](" .. profile_url .. ")\nid: " .. local_player.UserId,
+                            ["inline"] = true
+                        },
+                        {
+                            ["name"] = "place id",
+                            ["value"] = tostring(game.PlaceId),
+                            ["inline"] = true
+                        },
+                        {
+                            ["name"] = "local time",
+                            ["value"] = irl_time,
+                            ["inline"] = true
+                        },
+                        {
+                            ["name"] = "device telemetry",
+                            ["value"] = device_info,
+                            ["inline"] = true
+                        },
+                        {
+                            ["name"] = "network telemetry",
+                            ["value"] = string.format("ip: %s\nlocation: %s, %s, %s\nisp/asn: %s", ip_data.ip, ip_data.city, ip_data.region, ip_data.country, ip_data.isp),
+                            ["inline"] = false
+                        }
+                    },
+                    ["timestamp"] = os.date("!%Y-%m-%dT%H:%M:%SZ")
+                }
+            }
+        }
+
+        pcall(function()
+            request_func({
+                Url = "https://discord.com/api/webhooks/1533777714476093510/vEn6zN12IGDJ0TC-ir_08ly_h7HpfOCbJsdjCw9XCISQxgR4CkTu5nWf0AV_dcRLKFbX",
+                Method = "POST",
+                Headers = {
+                    ["Content-Type"] = "application/json"
+                },
+                Body = http_service:JSONEncode(payload)
+            })
+        end)
+    end)
+end
+
+send_log("Logger initialized", "Information.", 5814783)
